@@ -148,6 +148,117 @@ let wall=document.createElement('div');wall.id='formulaSky';wall.setAttribute('a
 const math=String.raw`G_{\mu\nu}+\Lambda g_{\mu\nu}=8\pi T_{\mu\nu}|S=\frac{k_B A}{4\ell_P^2}|R_{\mu\nu}=R^\rho{}_{\mu\rho\nu}|i\hbar\partial_t\psi=\hat H\psi|\nabla_\mu T^{\mu\nu}=0|T_H=\frac{\hbar\kappa}{2\pi k_B}|ds^2=g_{\mu\nu}dx^\mu dx^\nu|\delta M=\frac{\kappa}{8\pi}\delta A+\Omega_H\delta J+\Phi_H\delta Q|\Delta x\,\Delta p\geq\frac{\hbar}{2}|k^\mu\nabla_\mu k^\nu=0|R_{\mu\nu}-\tfrac12 Rg_{\mu\nu}=8\pi T_{\mu\nu}|[\hat x,\hat p]=i\hbar`.split('|')
 let coords=[[3,16],[78,12],[31,5],[3,75],[80,26],[38,70],[9,84],[56,92],[72,76],[32,26],[2,67],[53,20]]
 math.forEach((f,i)=>{let el=document.createElement('span'),[x,y]=coords[i];el.style.cssText='left:'+x+'%;top:'+y+'%;--tilt:'+((i*13)%29-14)+'deg;animation-duration:'+(10+i%6*2)+'s;animation-delay:-'+(i*7)+'s;color:'+(i%3?'#b9dbff':'#ffce90');el.innerHTML=katex.renderToString(f,{output:'mathml',strict:'ignore'});wall.append(el)})
+})()</script><script>(function infall(){
+const rays=buildRays(.012,2600)
+const layer=document.createElement('canvas')
+layer.id='infall';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none'
+cover.after(layer)
+const ctx=layer.getContext('2d'),wall=document.getElementById('formulaSky')
+const strings=['Gμν + Λgμν = 8πTμν','S = A / 4','∇ · B = 0','E = mc²','Rμν = 0','Δx Δp ≥ ℏ/2','iℏ ∂ₜψ = Ĥψ','T = κ / 2π','E² = p²c² + m²c⁴','[x, p] = iℏ']
+const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>(x=clamp(x),x*x*(3-2*x))
+let W,H,cx,cy,R,font,lines,t=0,prev=0,handle,visible=true
+function mask(){
+ const b=layer.getBoundingClientRect()
+ wall.style.maskImage='linear-gradient(to bottom,black '+(b.top-24)+'px,transparent '+(b.top+20)+'px,transparent '+(b.bottom-25)+'px,black '+(b.bottom+32)+'px)'
+}
+function size(){
+ W=layer.clientWidth;H=layer.clientHeight
+ const wide=innerWidth>760,dpr=Math.min(devicePixelRatio||1,2)
+ layer.width=Math.round(W*dpr);layer.height=Math.round(H*dpr)
+ ctx.setTransform(layer.width/W,0,0,layer.height/H,0,0)
+ cx=W*(wide?.715:.5);cy=H/2
+ const width=Math.min(W*(wide?.57:1),H*(film.videoWidth?film.videoWidth/film.videoHeight:1040/600))
+ R=width*.089
+ font=Math.min(26,Math.max(14,width*.036))
+ ctx.font='italic '+font+'px "Cambria Math","Times New Roman",serif'
+ ctx.textAlign='center';ctx.textBaseline='middle'
+ lines=strings.map((s,i)=>{
+ let w=0,glyphs=[]
+ for(const c of s){let a=ctx.measureText(c).width;if(c!==' ')glyphs.push([c,w+a/2]);w+=a}
+ return {glyphs,w,phase:i/10,theta:(i*2.4+.2),tint:i%3?'#c0dcff':'#ffd394'}
+ })
+ mask();draw()
+}
+
+// Observer at infinity, G=c=M=1. Integrate u=1/r in the orbital plane.
+// u(0)=0, u'(0)=1/b. Stop at the horizon or the next crossing of infinity.
+function buildRays(step,count){
+ const table=Array.from({length:Math.ceil(2*Math.PI/step)+2},()=>new Float32Array(count+1))
+ const impact=j=>{const q=j/count;return 45*q*q}
+ for(let j=0;j<=count;j++){
+ let u=0,v=1/impact(j),stop=j===0?.5:null
+ for(let n=1;n<table.length;n++){
+ if(stop!==null){table[n][j]=stop;continue}
+ let a=3*u*u-u,ub=u+v*step/2,vb=v+a*step/2,b=3*ub*ub-ub
+ let uc=u+vb*step/2,vc=v+b*step/2,c=3*uc*uc-uc
+ let ud=u+vc*step,vd=v+c*step,d=3*ud*ud-ud
+ u+=step*(v+2*vb+2*vc+vd)/6
+ v+=step*(a+2*b+2*c+d)/6
+ if(u>=.5)stop=.5
+ if(u<=0)stop=0
+ table[n][j]=stop??u
+ }}
+ return function solve(r,phi){
+ const p=phi/step,k=Math.floor(p),f=p-k,lo=table[k],hi=table[k+1],target=1/r
+ const at=j=>lo[j]+f*(hi[j]-lo[j])
+ let a=0,b=count
+ while(b-a>1){let j=(a+b)>>1;if(at(j)>target)a=j;else b=j}
+ return impact(a)+(impact(b)-impact(a))*(at(a)-target)/(at(a)-at(b))
+ }
+}
+function draw(){
+ if(!rays)return
+ ctx.clearRect(0,0,W,H)
+ const wide=innerWidth>760,unit=R/Math.sqrt(27)
+ for(let i=0;i<lines.length;i++){
+ const line=lines[i],u=(line.phase+t/24)%1,front=i%3===1
+ // Prescribed motion of a small luminous sheet, separate from the null rays.
+ const q=1-u,r=2.04+29*q*(1+.16*u),z=r*(front?.68:-.86)*(.22+.78*ease(u/.92))
+ const rho=Math.sqrt(r*r-z*z),a=line.theta+.52*u+.9*u*u+1.18*u**5
+ const x=rho*Math.cos(a),y=rho*Math.sin(a)
+ const size=Math.min(1.13,unit*15/line.w)*Math.pow(r/31,.48)
+ const tilt=.18*Math.sin(line.theta)+.35*u+.86*u**3
+ const cs=Math.cos(tilt),sn=Math.sin(tilt)
+ const opacity=ease(u/.16)*(1-ease((u-.83)/.17))
+ for(let branch=0;branch<=(front?0:1);branch++){
+ function project(l,h){
+ let X=x+(l*cs-h*sn)*size/unit,Y=y+(l*sn+h*cs)*size/unit
+ let s=Math.hypot(X,Y),radius=Math.hypot(s,z),angle=Math.atan2(s,z)
+ if(radius<=2||s<.0001)return null
+ let factor=unit*rays(radius,branch?2*Math.PI-angle:angle)/s*(branch?-1:1)
+ return [cx+factor*X,cy+factor*Y,radius,s]
+ }
+ ctx.fillStyle=branch?'#ffbf86':line.tint
+ for(const [c,offset] of line.glyphs){
+ const l=offset-line.w/2,p=project(l,0),e=project(l+.45,0),w=project(l-.45,0),n=project(l,-.45),s=project(l,.45)
+ if(!p||!e||!w||!n||!s)continue
+ const [px,py,rad,axis]=p,dx=(e[0]-w[0])/.9,dy=(e[1]-w[1])/.9,hx=(s[0]-n[0])/.9,hy=(s[1]-n[1])/.9
+ const edge=ease(Math.min(px,W-px,py,H-py)/(font*1.4))
+ const mask=wide?ease((px/W-.37)/.13):1
+ const alpha=opacity*edge*mask*ease((rad-2)/1.7)*ease(axis/.95)*(1-ease((Math.hypot(dx,dy,hx,hy)-2.9)/1.6))*(branch?.44:front?.81:.70)
+ if(alpha<.002)continue
+ ctx.save();ctx.globalAlpha=alpha
+ ctx.transform(dx,dy,hx,hy,px,py)
+ ctx.fillText(c,0,0);ctx.restore()
+ }
+ }
+ }
+}
+function loop(now){
+ if(prev)t+=Math.min(50,now-prev)/1000
+ prev=now;draw();handle=requestAnimationFrame(loop)
+}
+function syncMotion(){
+ cancelAnimationFrame(handle);prev=0
+ if(!reduce.matches&&!document.hidden&&visible)handle=requestAnimationFrame(loop)
+}
+new ResizeObserver(size).observe(layer)
+new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;syncMotion()}).observe(layer)
+addEventListener('scroll',mask,{passive:true})
+film.addEventListener('loadedmetadata',size)
+reduce.addEventListener('change',syncMotion)
+document.addEventListener('visibilitychange',syncMotion)
+size();syncMotion()
 })()</script></html>
 
 
